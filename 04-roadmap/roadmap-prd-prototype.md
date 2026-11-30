@@ -72,10 +72,111 @@ Whole roadmap (Now + Next + Later): 6 Core / 1 Adjacent / 1 Explore ≈ 75 / 12.
 
 _The key elements of your simplified PRD._
 
-_____
+### HEADER
+
+**Title:** A2 · "Why You'll Love This" Label · **Author:** Me · **Status:** Draft · **Target:** High-Fidelity Prototype
+
+### 1. THE BIG PICTURE
+
+**Vision:** Every Spotlight tile tells the Overwhelmed Casual Viewer, in one honest line drawn from their own history, why that title fits them, so they can pick and press play within 2 minutes of landing.
+
+**Press Release:**
+
+> *StreamLine ends the homepage scroll.* Overwhelmed casual viewers open StreamLine wanting to watch something good tonight, then lose minutes to Homepage Decision Paralysis: rows of posters with nothing to say about why any of them fits. Starting with a 10% pilot, every Spotlight tile now carries a one-line "Why You'll Love This" reason, such as "Because you finished *Night Harbor* and like slow-burn thrillers". It appears on hover or focus on web and TV, and on long-press on mobile, right where the decision happens.
+>
+> Each reason comes only from what the viewer has actually finished and the tastes they've shown. When StreamLine isn't confident, it shows the editor's blurb instead of guessing. No setup, no quiz, no extra screen: the reason shows up on the tile and the viewer presses play.
+
+**Success Metrics:**
+
+| Metric | Type | Target |
+|---|---|---|
+| Spotlight Play-Start Conversion Rate (play-start on a Spotlight title ≤2 min after homepage landing) | Primary | A statistically significant lift for the pilot arm vs. the generic Spotlight rail in the 10% cohort. Reason coverage ≥95% of Spotlight tiles by the end of week 4. |
+| Overall Platform Watch-Time & Title Completion Rate | Guardrail | No statistically significant drop in the pilot arm vs. control. A drop means the labels are driving clicks without real fit. |
+
+### 2. THE DETAILS
+
+**User Stories**
+
+1. **As an** Overwhelmed Casual Viewer, **I want** to see why a Spotlight title fits me while I'm looking at it **so that** I can decide without opening detail pages or leaving to search elsewhere.
+   - *AC:* On hover or focus (web/TV) or a ≥500 ms long-press (mobile), the tile shows a reason of ≤90 characters within 200 ms, without navigating away from the homepage.
+2. **As an** Overwhelmed Casual Viewer, **I want** the reason to name something I actually watched **so that** I can trust it rather than tune it out as marketing.
+   - *AC:* A personal reason only names a title in the viewer's *finished* history and a taste trait shared with the Spotlight title. Otherwise the tile shows the editorial blurb, marked "Editor's pick".
+3. **As the** Spotlight PM, **I want** label views and the play-starts that follow them logged per tile **so that** I can read Play-Start Conversion (≤2 min) for the pilot vs. control and check reason coverage.
+   - *AC:* Each reveal fires `label_view` once per tile per session. Each play fires `play_start` with the seconds since homepage landing and the reason type (personal or editorial).
+
+**Screens to Build** (exactly 3)
+
+| # | Screen | UI elements |
+|---|---|---|
+| 1 | **Entry point: Homepage with Spotlight rail** | Header with theme toggle · "Spotlight" rail of 8 poster tiles (title, genre) · landing timer (time since homepage load) · demo toggle "New viewer (no history)" |
+| 2 | **Feature core: revealed label on tile** | Tile in its revealed state · badge, either "Picked for you" (personal) or "Editor's pick" (fallback) · one-line reason (≤90 chars) · **Play** button · hint text for hover/focus and long-press |
+| 3 | **Success: Now playing confirmation** | Title now playing · the reason that drove the pick · time-to-play with a pass/fail check against the 2-min window · events logged (`label_view`, `play_start`) · "Back to homepage" |
+
+**Functional Requirements** (from MUST HAVE)
+
+1. Every Spotlight tile shows a label on reveal. Coverage is 100% of tiles in the prototype, with ≥95% personal-or-editorial coverage in production, so a tile never shows an empty label.
+2. A personal reason appears only when confidence ≥ threshold. Confidence counts as high when the Spotlight title shares a genre and ≥1 trait with a finished title, or shares ≥2 traits.
+3. A personal reason only names a title in the viewer's finished history and a trait that both titles share. A reason that fails this check is thrown away and replaced with the editorial blurb.
+4. Reasons are ≤90 characters. Longer ones fall back to the editorial blurb, never get cut off.
+5. Reveal triggers: hover or keyboard focus (web/TV) show the label immediately. A touch long-press of ≥500 ms (mobile) shows it without starting playback.
+6. The label appears on the tile itself. Showing it never navigates away from the homepage.
+7. `label_view` fires once per tile per session. `play_start` records seconds since landing and the reason type.
+
+**Smart Behaviors**
+
+| Situation | → Outcome (If / Then) |
+|---|---|
+| Viewer finished a title with the same genre and ≥1 shared trait | **Then** show "Because you finished *[title]* and like [trait] [genre]s", badged "Picked for you" |
+| Viewer shares ≥2 traits but no genre | **Then** show "Because you finished *[title]* and like [trait] stories" |
+| Only a genre match, or no match at all | **Then** fall back to the editorial blurb, badged "Editor's pick" |
+| New viewer with no finished history | **Then** every tile shows the editorial blurb. Never invent a reason. |
+| Generated reason is >90 chars or names a title not in finished history | **Then** throw it away and show the editorial blurb (hallucination guard) |
+| Long-press on mobile | **Then** show the label and don't start playback. Only a tap on **Play** or the tile plays. |
+
+**Technical Constraints** (what not to build)
+
+- No external APIs or live LLM calls. Reasons come from a local rules template over mock history.
+- No login or accounts. One hard-coded viewer profile plus a "new viewer" toggle.
+- State lives in vanilla JS variables only (the same idea as `useState`: no store, no backend, no localStorage beyond the theme).
+- A single self-contained HTML file with no CDN, fonts, or images.
+
+### 3. THE LOGISTICS
+
+**Features Out** (WON'T HAVE now)
+
+- Personalized ranking or reordering of the rail (that's A5a, scoped separately)
+- Mood picker (A4, Later)
+- Viewing or editing the taste profile
+- Reasons on non-Spotlight rails
+- A "Why am I seeing this reason?" explainer page
+- Multi-language or tone variants
+- Reasons in the weekly email (A6, Next)
+
+**Edge Cases**
+
+- **New viewer or empty history:** every tile falls back to editorial. Coverage still counts, but it's flagged as editorial in the event log.
+- **A finished title gets removed from the catalog:** a reason that names it fails the history check and falls back.
+- **The viewer moves focus quickly across many tiles:** each tile logs `label_view` only once, so counts aren't inflated.
+- **Long-press released early (<500 ms):** treated as a tap, so the title plays.
+- **Safety / hallucination guard:** the reason generator may only fill a template with values from the viewer's finished list and the title's own tags. Any output that names an unknown title, contains invented attributes, or runs over 90 chars is rejected before it's shown. A confident-but-wrong reason does more harm than an editorial one because it erodes trust and puts completion at risk (the guardrail).
+
+**Decision Log**
+
+1. **Template reasons over a free-form LLM for the Now cycle.** A template can only say true things about the viewer's history, which protects the completion guardrail. Free-form generation can come back once the pilot proves the label lifts Play-Start Conversion.
+2. **No ranking changes in A2.** Keeping the rail order the same as control isolates the label's effect on Play-Start Conversion, so A2's result isn't mixed up with A5a's personalization lift.
+
+**Evals**
+
+| Eval | Target |
+|---|---|
+| Reason accuracy: % of personal reasons whose named title is in finished history and whose trait is shared (audited sample) | **100%** (any failure blocks the pilot) |
+| Time-on-task: seconds from homepage landing to `play_start` in moderated prototype tests with Overwhelmed Casual Viewers | **≤120 s for ≥80% of sessions** |
+| Safety trigger: % of generated reasons rejected by the guard (unknown title, >90 chars) and swapped for the editorial fallback | **Logged on 100% of rejections.** A rejection rate >5% triggers a template review before week 4 |
 
 ## Wireframes / prototype
 
 _A visual or interactive model of your proposed solution._
 
-_[screenshot or link to your prototype]_
+**Prototype:** [`04-roadmap/prototype.html`](prototype.html), a single self-contained file. Open it in any browser.
+
+It shows the A2 "Why You'll Love This" flow end to end. Hover, focus or long-press a Spotlight tile to see a history-grounded reason, or an "Editor's pick" fallback when confidence is low (try the "New viewer" toggle). Press Play to see time-to-play checked against the 2-minute window, along with the logged `label_view` and `play_start` events. It works in light and dark themes.

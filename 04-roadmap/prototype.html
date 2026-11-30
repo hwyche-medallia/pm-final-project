@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamLine Spotlight · "Why You'll Love This" (A2 prototype)</title>
+<style>
+  /* All text pairs checked for ≥4.5:1 contrast in both themes. */
+  :root, [data-theme="light"] {
+    --bg: #ffffff; --surface: #f4f5f7; --text: #1a1a1a; --muted: #4a4f57;
+    --border: #c9ced6; --accent: #0b5cad; --on-accent: #ffffff;
+    --personal-bg: #e3eefb; --personal-text: #0b3d75;
+    --editor-bg: #f6ecd9; --editor-text: #5a3b00;
+    --ok: #146c2e; --warn: #9a3412; --focus: #0b5cad;
+  }
+  [data-theme="dark"] {
+    --bg: #121212; --surface: #1e1f22; --text: #f2f2f2; --muted: #c4c7cc;
+    --border: #3a3d42; --accent: #7cb8ff; --on-accent: #0b1a2e;
+    --personal-bg: #1d3557; --personal-text: #dbeafe;
+    --editor-bg: #3b2f1a; --editor-text: #fbe7c2;
+    --ok: #86efac; --warn: #fdba74; --focus: #7cb8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 1.25rem; margin: 0; }
+  .controls { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: .9rem; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: .45rem .8rem; }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+  button:focus-visible, .tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  main { padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
+  .hint { color: var(--muted); margin: .25rem 0 1rem; }
+  .rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+  .tile { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; display: flex; flex-direction: column; }
+  .poster { height: 120px; }
+  .meta { padding: .6rem .75rem; }
+  .meta strong { display: block; }
+  .meta span { color: var(--muted); font-size: .85rem; }
+  .label { display: none; padding: .6rem .75rem .75rem; border-top: 1px solid var(--border); }
+  .tile.revealed .label { display: block; }
+  .badge { display: inline-block; font-size: .75rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; margin-bottom: .35rem; }
+  .badge.personal { background: var(--personal-bg); color: var(--personal-text); }
+  .badge.editorial { background: var(--editor-bg); color: var(--editor-text); }
+  .reason { margin: 0 0 .5rem; font-size: .92rem; }
+  .screen[hidden] { display: none; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; max-width: 640px; }
+  .pass { color: var(--ok); font-weight: 700; }
+  .fail { color: var(--warn); font-weight: 700; }
+  .log { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; color: var(--muted); white-space: pre-wrap; margin-top: 1rem; }
+  label.toggle { display: inline-flex; gap: .4rem; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>StreamLine</h1>
+  <div class="controls">
+    <span id="timer" aria-live="off">On homepage: 0:00</span>
+    <label class="toggle"><input type="checkbox" id="newViewer"> New viewer (no history)</label>
+    <button id="themeBtn" aria-label="Toggle light or dark theme">🌙 Dark</button>
+  </div>
+</header>
+
+<main>
+  <!-- Screen 1 + 2: Homepage with Spotlight rail; labels reveal on the tile -->
+  <section id="home" class="screen" aria-labelledby="spotTitle">
+    <h2 id="spotTitle">Spotlight</h2>
+    <p class="hint">Hover or Tab to a tile (web/TV), or long-press it (mobile), to see why you'll love it.</p>
+    <div class="rail" id="rail"></div>
+  </section>
+
+  <!-- Screen 3: Success / confirmation -->
+  <section id="playing" class="screen" hidden aria-live="polite">
+    <div class="card">
+      <h2 id="npTitle">Now playing</h2>
+      <p><span id="npBadge" class="badge"></span></p>
+      <p id="npReason"></p>
+      <p id="npTime"></p>
+      <div class="log" id="npLog"></div>
+      <p><button class="primary" id="backBtn">Back to homepage</button></p>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---- Mock data (no external APIs, no login) ----
+const HISTORY = [
+  { title: "Night Harbor",    genre: "thriller", traits: ["slow-burn", "coastal", "moody"] },
+  { title: "The Quiet Field", genre: "drama",    traits: ["slow-burn", "character-driven"] },
+  { title: "Glass Republic",  genre: "sci-fi",   traits: ["political", "character-driven"] },
+];
+const SPOTLIGHT = [
+  { title: "Undertow",        genre: "thriller", traits: ["slow-burn", "coastal"],        color: "#2f4b7c", blurb: "A tense coastal mystery critics call the year's best slow reveal." },
+  { title: "Orbitfall",       genre: "sci-fi",   traits: ["political", "big-budget"],     color: "#4c2f7c", blurb: "A space-station power struggle with stunning practical effects." },
+  { title: "Saltwater Hymns", genre: "drama",    traits: ["character-driven", "moody"],   color: "#2f7c6e", blurb: "Three sisters, one fishing town, and a secret that won't stay buried." },
+  { title: "Laugh Track",     genre: "comedy",   traits: ["fast-paced", "ensemble"],      color: "#7c5a2f", blurb: "An editor favorite: a sharp ensemble comedy about a failing sitcom." },
+  { title: "The Long Signal", genre: "sci-fi",   traits: ["slow-burn", "character-driven"], color: "#2f6a7c", blurb: "A lone radio operator hears a voice from 40 years in the future." },
+  { title: "Paper Crowns",    genre: "documentary", traits: ["inspiring"],               color: "#7c2f4b", blurb: "Inside the world's most cutthroat high-school debate circuit." },
+  { title: "Black Ice",       genre: "thriller", traits: ["fast-paced", "heist"],         color: "#3b3b3b", blurb: "A winter heist goes wrong at 30,000 feet." },
+  { title: "Harvest Moon Inn",genre: "drama",    traits: ["slow-burn", "cozy"],           color: "#6b7c2f", blurb: "A cozy, slow-burn story about running a failing countryside inn." },
+];
+
+// ---- State (plain variables; the useState equivalent) ----
+let landedAt = Date.now();
+let newViewer = false;
+const viewed = new Set();          // label_view fires once per tile per session
+const events = [];
+
+function log(name, data) { events.push({ name, t: ((Date.now() - landedAt) / 1000).toFixed(1) + "s", ...data }); }
+
+// ---- Reason engine: template-only, with a hallucination guard ----
+function buildReason(item) {
+  const history = newViewer ? [] : HISTORY;
+  let best = null;
+  for (const h of history) {
+    const shared = h.traits.filter(t => item.traits.includes(t));
+    const genreMatch = h.genre === item.genre;
+    const confident = (genreMatch && shared.length >= 1) || shared.length >= 2;
+    if (!confident) continue;
+    const score = (genreMatch ? 2 : 0) + shared.length;
+    if (!best || score > best.score) best = { h, shared, genreMatch, score };
+  }
+  if (best) {
+    const trait = best.shared[0];
+    const what = best.genreMatch ? `${trait} ${plural(item.genre)}` : `${trait} stories`;
+    const text = `Because you finished ${best.h.title} and like ${what}`;
+    if (passesGuard(text, best.h.title, trait, item)) return { type: "personal", text };
+    log("guard_rejected", { title: item.title });
+  }
+  return { type: "editorial", text: item.blurb };
+}
+function plural(g) { return g === "sci-fi" || g === "documentary" ? (g === "sci-fi" ? "sci-fi" : "documentaries") : g + "s"; }
+function passesGuard(text, namedTitle, trait, item) {
+  const inHistory = !newViewer && HISTORY.some(h => h.title === namedTitle);
+  const traitShared = item.traits.includes(trait) && HISTORY.find(h => h.title === namedTitle).traits.includes(trait);
+  return inHistory && traitShared && text.length <= 90;
+}
+
+// ---- Render ----
+const rail = document.getElementById("rail");
+function render() {
+  rail.innerHTML = "";
+  SPOTLIGHT.forEach((item, i) => {
+    const r = buildReason(item);
+    const tile = document.createElement("div");
+    tile.className = "tile";
+    tile.tabIndex = 0;
+    tile.setAttribute("role", "group");
+    tile.setAttribute("aria-label", `${item.title}, ${item.genre}`);
+    tile.innerHTML = `
+      <div class="poster" style="background:${item.color}" aria-hidden="true"></div>
+      <div class="meta"><strong>${item.title}</strong><span>${item.genre}</span></div>
+      <div class="label">
+        <span class="badge ${r.type}">${r.type === "personal" ? "Picked for you" : "Editor's pick"}</span>
+        <p class="reason">${r.text}</p>
+        <button class="primary play">▶ Play</button>
+      </div>`;
+    const reveal = () => {
+      tile.classList.add("revealed");
+      if (!viewed.has(i)) { viewed.add(i); log("label_view", { title: item.title, type: r.type }); }
+    };
+    tile.addEventListener("mouseenter", reveal);
+    tile.addEventListener("focusin", reveal);
+    tile.addEventListener("mouseleave", () => { if (!tile.contains(document.activeElement)) tile.classList.remove("revealed"); });
+    tile.addEventListener("focusout", e => { if (!tile.contains(e.relatedTarget)) tile.classList.remove("revealed"); });
+
+    // Mobile: long-press ≥500ms reveals without playing; a short tap plays.
+    let pressTimer = null, longPressed = false;
+    tile.addEventListener("pointerdown", e => {
+      if (e.pointerType !== "touch") return;
+      longPressed = false;
+      pressTimer = setTimeout(() => { longPressed = true; reveal(); }, 500);
+    });
+    tile.addEventListener("pointerup", e => { if (e.pointerType === "touch") clearTimeout(pressTimer); });
+    tile.addEventListener("contextmenu", e => e.preventDefault());
+    tile.addEventListener("click", e => {
+      if (longPressed && !e.target.closest(".play")) { longPressed = false; return; }
+      play(item, r);
+    });
+    tile.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === tile) play(item, r); });
+    rail.appendChild(tile);
+  });
+}
+
+function play(item, r) {
+  const secs = (Date.now() - landedAt) / 1000;
+  log("play_start", { title: item.title, type: r.type, seconds_since_landing: +secs.toFixed(1) });
+  document.getElementById("home").hidden = true;
+  document.getElementById("playing").hidden = false;
+  document.getElementById("npTitle").textContent = `Now playing: ${item.title}`;
+  const b = document.getElementById("npBadge");
+  b.className = "badge " + r.type;
+  b.textContent = r.type === "personal" ? "Picked for you" : "Editor's pick";
+  document.getElementById("npReason").textContent = r.text;
+  const within = secs <= 120;
+  document.getElementById("npTime").innerHTML =
+    `Time to play: <strong>${fmt(secs)}</strong> · <span class="${within ? "pass" : "fail"}">${within ? "✓ Within the 2-min window" : "✗ Outside the 2-min window"}</span>`;
+  const views = events.filter(e => e.name === "label_view").length;
+  document.getElementById("npLog").textContent =
+    `Labels viewed this session: ${views}\n` + events.map(e => JSON.stringify(e)).join("\n");
+  document.getElementById("backBtn").focus();
+}
+
+function fmt(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+
+document.getElementById("backBtn").addEventListener("click", () => {
+  landedAt = Date.now();               // new homepage landing
+  document.getElementById("playing").hidden = true;
+  document.getElementById("home").hidden = false;
+  render();
+});
+document.getElementById("newViewer").addEventListener("change", e => { newViewer = e.target.checked; render(); });
+setInterval(() => { document.getElementById("timer").textContent = `On homepage: ${fmt((Date.now() - landedAt) / 1000)}`; }, 500);
+
+// ---- Theme toggle ----
+const themeBtn = document.getElementById("themeBtn");
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === "dark" ? "☀️ Light" : "🌙 Dark";
+  try { localStorage.setItem("theme", t); } catch (e) {}
+}
+themeBtn.addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+let saved = null; try { saved = localStorage.getItem("theme"); } catch (e) {}
+setTheme(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+
+render();
+</script>
+</body>
+</html>
